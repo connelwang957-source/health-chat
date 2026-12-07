@@ -6,6 +6,7 @@
     nl2cypher_agent.py   NL2CypherAgent   图谱路（模板 → NL2Cypher → 规则兜底链）
     rag_agent.py         RAGAgent         文献路（稠密 + BM25 → RRF）
     hybrid_agent.py      HybridAgent     【默认】双路融合 + FR-024 自动选路 + FR-026 换路重试
+    graph_flow.py        HybridFlow      上面这条链路的 LangGraph StateGraph（节点 + 条件边）
     tool_agent.py        ToolCallingAgent ReAct 自主决策（create_react_agent）
     tools.py             build_tools      给 ReAct 用的 @tool（图谱 / 文献）
     prompts.py           生成提示词（应用层资产，注入给 GenerationService）

@@ -1,6 +1,6 @@
 # 杏林大健康 AI 问答系统
 
-![tests](https://img.shields.io/badge/tests-206%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-211%20passed-brightgreen)
 ![python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
@@ -33,8 +33,9 @@
 - **来源可追溯**：每条回答标注来源类型（结构化知识 / 医学文献，含文件名与页码）
 - **可靠性分级**：`high / partial / low`，配合风险提示，明确"不能替代医生诊断"
 - **四种模式**：`hybrid`（默认）、`rag`、`nl2cypher`、`agent`（ReAct 工具调用）
+- **LangGraph 编排**：默认链路是显式 `StateGraph`（classify → route → collect → generate → guard → retry，条件边换路）；`agent` 模式用预置 ReAct 图
 - **自带前端**：单文件对话界面，深浅色主题切换，响应式布局，无需构建
-- **可测试**：206 个离线用例（不连 Neo4j / Milvus / LLM），分层边界由 AST 测试固化
+- **可测试**：211 个离线用例（不连 Neo4j / Milvus / LLM），分层边界由 AST 测试固化
 
 ## 问答效果
 
@@ -49,6 +50,7 @@
                              │ 按模式实例化 Agent
 ┌────────────────────────────▼─────────────────────────────┐
 │ 应用层   application/  hybrid / rag / nl2cypher / agent  │
+│                        graph_flow.py（LangGraph 状态图）  │
 │                        runtime.py（组合根，依赖装配）      │
 └────────────────────────────┬─────────────────────────────┘
                              │
@@ -64,6 +66,14 @@
 ```
 
 设计说明见 [docs/技术文档.md](docs/技术文档.md) 与 [docs/DDD架构分析.md](docs/DDD架构分析.md)。
+
+### 编排方式
+
+| 模式 | 编排 |
+|---|---|
+| `hybrid`（默认） | 自定义 LangGraph `StateGraph`：`classify → route → collect_* → generate → guard → retry`，`route` / `guard` 之后是条件边，状态 `HybridState` 显式声明（`xinglin/application/graph_flow.py`） |
+| `agent` | LangGraph 预置 `create_react_agent`，编译为 `CompiledStateGraph`（节点 `agent` / `tools`，ReAct 循环） |
+| `rag` / `nl2cypher` | 单路直线流程，直接调用对应 Agent |
 
 ## 快速开始
 
@@ -207,7 +217,7 @@ curl -X POST http://127.0.0.1:8000/v1/chat \
 **单元测试**（全离线，CI 必跑）：
 
 ```bash
-python -m pytest tests/ -q      # 206 passed
+python -m pytest tests/ -q      # 211 passed
 ```
 
 覆盖分层边界（AST 静态检查）、端口契约、业务规则、事实护栏、意图分类与路由、
@@ -238,7 +248,7 @@ xinglin_plus/
 │   ├── domain/              rag / graph / guardrail / rules / services
 │   ├── infrastructure/      Neo4j / Milvus / LLM / Redis 适配器
 │   └── fallback/            零 LLM 规则兜底链
-├── tests/                   206 个离线用例
+├── tests/                   211 个离线用例
 ├── evals/                   评测集与脚本
 ├── data/                    medical.json + 20 篇 PDF
 ├── dict/                    8 类医学词典

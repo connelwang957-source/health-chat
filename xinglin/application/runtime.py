@@ -188,7 +188,8 @@ def finalize_answer(question: str, answer: Answer,
     """所有 Agent 共用的收尾：依据分级（FR-023）。
 
     事实护栏**不在这里**——按文档 §9 的数据流，它是「答案 + 参考上下文」的
-    独立核查步骤，由各 Agent 拿到最终答案后调用（见 `HybridAgent._guard`）。
+    独立核查步骤，由各 Agent 拿到最终答案后调用（hybrid 链路的实现在
+    `application/graph_flow.py::HybridFlow.guard`）。
     """
     reliability_service = get_reliability_service()
     answer.reliability = reliability_service.check(answer.mode, kg_facts, docs)
