@@ -1,0 +1,15 @@
+# 统一换行符：源码 LF，Windows 脚本 CRLF，避免 cmd 解析出错
+* text=auto eol=lf
+
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+
+# 二进制资源不做换行转换
+*.pdf   binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.db    binary
+*.zip   binary
