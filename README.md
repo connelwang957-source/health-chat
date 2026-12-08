@@ -83,7 +83,20 @@
   TTL 30 分钟、最多 500 个会话（LRU）；进程内实现，重启即清空；
 - 意图分类：规则通道用「追问识别 + 上一轮实体」做指代消解，LLM 通道把最近 3 轮拼进提示词；
 - 生成：判定为追问时把上一轮问题一并带给模型，避免它不知道「它」指什么；
-- 不传 `session_id` 则退化为无状态问答，行为与之前完全一致。
+- 不传 `session_id` 则退化为无状态问答，行为与之前完全一致；
+- 目前接入默认 `hybrid` 链路；`rag` / `nl2cypher` / `agent` 接受该参数但暂不写记忆。
+
+实际效果（同一个 `session_id`）：
+
+```text
+用户：感冒有什么症状？
+助手：依据结构化知识，感冒可见以下症状：流鼻涕、鼻塞、咽痛……
+
+用户：那它应该吃什么药？        ← 没有出现“感冒”，也能接上
+助手：关于「感冒应该吃什么药」，需要先说明几点……
+```
+
+换一个 `session_id` 再问同一句，就会回答「缺少明确指代对象」——这正是有/无记忆的区别。
 
 ## 快速开始
 
@@ -256,7 +269,7 @@ xinglin_plus/
 ├── frontend/index.html      单文件对话界面
 ├── xinglin/
 │   ├── interfaces/          CLI / FastAPI
-│   ├── application/         四个 Agent + 组合根 runtime.py
+│   ├── application/         Agent + graph_flow（StateGraph）+ memory（短期记忆）+ runtime
 │   ├── domain/              rag / graph / guardrail / rules / services
 │   ├── infrastructure/      Neo4j / Milvus / LLM / Redis 适配器
 │   └── fallback/            零 LLM 规则兜底链
