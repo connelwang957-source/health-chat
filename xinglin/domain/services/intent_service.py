@@ -18,7 +18,10 @@ from xinglin.domain.ports import EntityRecognizer, LLM
 from xinglin.domain.rules import (
     adjust_food_qa_type,
     default_qa_type,
+    history_text,
+    is_followup,
     is_open_ended,
+    last_entity,
     match_keyword,
 )
 from xinglin.domain.values import EntityRole, QAType
@@ -68,18 +71,25 @@ class IntentService:
         self._recognizer = recognizer
 
     # -- public -------------------------------------------------------------
-    def classify(self, question: str) -> Intent:
+    def classify(self, question: str, history: list[dict] | None = None) -> Intent:
+        """问题理解。``history`` 为短期记忆（旧→新），用于追问/指代消解。"""
         if self._llm is not None and getattr(self._llm, "available", False):
             try:
-                return self._classify_by_llm(question)
+                return self._classify_by_llm(question, history)
             except Exception:      # noqa: BLE001 —— LLM 异常不阻断问答，走规则降级
                 pass
-        return self._classify_by_rules(question)
+        return self._classify_by_rules(question, history)
 
     # -- LLM 通道 -----------------------------------------------------------
-    def _classify_by_llm(self, question: str) -> Intent:
+    def _classify_by_llm(self, question: str,
+                         history: list[dict] | None = None) -> Intent:
+        user = f"用户问题：{question}"
+        if history and (hist := history_text(history)):
+            # 只给最近 3 轮，让模型能处理"它/那个药"这类指代，但不要照抄历史
+            user = ("历史对话（仅供指代消解，不要重复回答历史问题）：\n"
+                    f"{hist}\n\n{user}")
         out = parse_intent_json(
-            self._llm.complete(INTENT_SYSTEM_PROMPT, f"用户问题：{question}",
+            self._llm.complete(INTENT_SYSTEM_PROMPT, user,
                                temperature=0.0, max_tokens=512))
         qa_type = QAType.by_code(out.qa_type_code)
         qa_type = adjust_food_qa_type(question, qa_type)          # 10.1 宜忌校正
@@ -94,9 +104,17 @@ class IntentService:
                       confidence=0.85, decided_by="llm")
 
     # -- 规则通道 ------------------------------------------------------------
-    def _classify_by_rules(self, question: str) -> Intent:
+    def _classify_by_rules(self, question: str,
+                           history: list[dict] | None = None) -> Intent:
         q = question or ""
         entity, entity_type = self._recognize(q)
+
+        # 指代消解：当前句没识别出实体、且像追问（"那它怎么治？"）时，
+        # 沿用上一轮解析出的实体；寒暄不触发（见 rules/followup.py）。
+        inherited = False
+        if entity is None and history and is_followup(q):
+            entity, entity_type = last_entity(history)
+            inherited = entity is not None
 
         # 开放式问题优先（FR-024）：关键词命中也不该"抢走"进展 / 因果 / 对比类提问，
         # 否则会出现"明明有相关文献却答依据不足"

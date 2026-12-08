@@ -14,6 +14,7 @@ Agent 与缓存都**延迟导入/按需装配**，避免加载用不到的重量
 import argparse
 import json
 import sys
+import uuid
 
 from xinglin.domain.entities import Answer
 
@@ -85,6 +86,8 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
 
     bot = _build_agent(args.mode)
+    # 一次进程 = 一个会话（短期记忆只在交互期间有效，退出即清空）
+    session_id = f"cli-{uuid.uuid4().hex[:12]}"
 
     # 可选缓存：仅在开启时导入，避免未装 redis 时影响其他模式（文档 §4.6 的用法）
     cache_manager = None
@@ -95,10 +98,11 @@ def main(argv=None) -> int:
 
     def ask(question: str) -> Answer:
         if cache_manager is None:
-            return bot.chat_main(question)
-        key = f"kb:cli:{args.mode}:{question}"
+            return bot.chat_main(question, session_id=session_id)
+        # 带会话的缓存 Key：同一会话内重复问题才复用，避免把"追问上下文"缓存串味
+        key = f"kb:cli:{args.mode}:{session_id}:{question}"
         payload = cache_manager.get_or_compute(
-            key, lambda: bot.chat_main(question).model_dump(mode="json"))
+            key, lambda: bot.chat_main(question, session_id=session_id).model_dump(mode="json"))
         return Answer(**payload) if isinstance(payload, dict) else payload
 
     if args.question:

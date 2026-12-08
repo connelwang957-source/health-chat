@@ -68,7 +68,7 @@ class ToolCallingAgent:
 
     # -- 主入口 -------------------------------------------------------------
     @guarded                        # 12.7：非法查询在入口就被拦住
-    def chat_main(self, question: str) -> Answer:
+    def chat_main(self, question: str, session_id: str | None = None) -> Answer:
         if self._model is None:     # 没有可用模型 → 直接走 Hybrid 的自动路由
             return self._fallback(question)
 

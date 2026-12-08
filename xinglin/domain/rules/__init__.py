@@ -23,6 +23,13 @@ from xinglin.domain.rules.diet_rule import (
     judge_diet_direction,
 )
 from xinglin.domain.rules.insufficiency import INSUFFICIENT_ANSWER, is_insufficient
+from xinglin.domain.rules.followup import (
+    FOLLOWUP_MARKERS,
+    SMALL_TALK,
+    history_text,
+    is_followup,
+    last_entity,
+)
 from xinglin.domain.rules.keyword_intent import KEYWORD_RULES, match_keyword
 from xinglin.domain.rules.openness import (
     OPEN_MARKERS,
@@ -59,6 +66,8 @@ __all__ = [
     # FR-024 开放式判定 + 寒暄判定
     "OPEN_MARKERS", "is_open_ended",
     "SMALL_TALK_MARKERS", "is_small_talk",
+    # 短期记忆：追问识别 + 历史摘要
+    "FOLLOWUP_MARKERS", "SMALL_TALK", "is_followup", "last_entity", "history_text",
     # 12.7 非法拦截
     "ILLEGAL_PATTERNS", "is_illegal_query", "ILLEGAL_REPLY",
 ]

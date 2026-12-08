@@ -32,6 +32,8 @@ FRONTEND_INDEX = BASE_DIR / "frontend" / "index.html"
 
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=MIN_QUESTION_LEN, max_length=MAX_QUESTION_LEN)
+    # 短期记忆的会话标识（前端 sessionStorage 生成）；不传则每次独立问答
+    session_id: str | None = Field(default=None, max_length=64)
 
 
 class SourceOut(BaseModel):
@@ -110,7 +112,7 @@ def create_app() -> FastAPI:
     def ask(req: AskRequest) -> AskResponse:
         """问答：内部由 Agent 自动判断检索模式（FR-024）。"""
         try:
-            answer = _get_bot().chat_main(req.question)
+            answer = _get_bot().chat_main(req.question, session_id=req.session_id)
         except Exception:       # noqa: BLE001 —— 内部错误不外泄（ACC-031）
             logger.exception("ask pipeline failed")
             return AskResponse(status="service_unavailable", mode="direct",

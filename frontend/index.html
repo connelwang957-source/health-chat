@@ -734,6 +734,23 @@ body.disclaimer-collapsed .disclaimer-toggle svg { transform: rotate(180deg); }
 /* 由后端托管时同源（相对路径）；直接双击 html 打开时指向本地服务 */
 const API_BASE = location.protocol === "file:" ? "http://127.0.0.1:8000" : "";
 
+/* 短期记忆的会话标识：同一标签页内复用（刷新保留），关掉标签页即失效。
+   后端按这个 id 记住最近几轮，用于"那它有什么症状"这类追问。 */
+const SESSION_KEY = "xinglin-session";
+function getSessionId() {
+  try {
+    let sid = sessionStorage.getItem(SESSION_KEY);
+    if (!sid) {
+      sid = (crypto.randomUUID ? crypto.randomUUID()
+                               : String(Date.now()) + Math.random().toString(16).slice(2));
+      sessionStorage.setItem(SESSION_KEY, sid);
+    }
+    return sid;
+  } catch (e) {
+    return null;   // 隐私模式等场景：退化为无记忆
+  }
+}
+
 const reliabilityMap = {
   high:    { label: "依据充分", cls: "pill-green" },
   partial: { label: "部分依据", cls: "pill-yellow" },
@@ -945,7 +962,7 @@ async function ask() {
     const resp = await fetch(API_BASE + "/v1/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ question, session_id: getSessionId() }),
     });
     if (!resp.ok) {
       let friendly = "服务暂时不可用，请稍后重试。";

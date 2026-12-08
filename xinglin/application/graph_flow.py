@@ -40,7 +40,7 @@ from langgraph.graph import END, START, StateGraph
 from xinglin.application.runtime import finalize_answer, needs_retry
 from xinglin.domain.entities import Answer, Fact, Intent
 from xinglin.domain.guardrail import build_context, guard_answer
-from xinglin.domain.rules import is_small_talk
+from xinglin.domain.rules import is_followup, is_small_talk
 from xinglin.domain.values import Mode
 
 logger = logging.getLogger(__name__)
@@ -56,6 +56,7 @@ class HybridState(TypedDict, total=False):
     """图的共享状态：一次问答从问题到最终答案的全部中间结果。"""
 
     question: str
+    history: list[dict]       # 短期记忆（旧→新），用于追问/指代消解
     intent: Intent
     mode: Mode
     facts: list[Fact]
@@ -128,7 +129,13 @@ class HybridFlow:
     # 节点实现
     # ------------------------------------------------------------------
     def classify(self, state: HybridState) -> dict[str, Any]:
-        return {"intent": self._intent.classify(state["question"])}
+        history = state.get("history")
+        if history:
+            intent = self._intent.classify(state["question"], history)
+        else:
+            # 无历史时不传第二个参数：兼容只实现 classify(question) 的替身/旧实现
+            intent = self._intent.classify(state["question"])
+        return {"intent": intent}
 
     def route(self, state: HybridState) -> dict[str, Any]:
         mode = self.route_of(state["intent"], state["question"])
@@ -153,6 +160,15 @@ class HybridFlow:
         mode = state["mode"]
         facts = state.get("facts") or []
         docs = state.get("docs") or []
+
+        # 追问（"那它怎么治"）时把上一轮问题带给生成模型：
+        # 意图/检索已经借历史解析出实体，但生成只看当前问题会不知道"它"指什么。
+        history = state.get("history") or []
+        if history and is_followup(question):
+            previous = history[-1].get("question") if history else None
+            if previous:
+                question = f"{question}（上一轮问的是：{previous}）"
+
         answer = finalize_answer(
             question,
             self._generation.generate(question, mode, facts, docs),

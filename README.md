@@ -1,6 +1,6 @@
 # 杏林大健康 AI 问答系统
 
-![tests](https://img.shields.io/badge/tests-211%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-223%20passed-brightgreen)
 ![python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
@@ -33,9 +33,10 @@
 - **来源可追溯**：每条回答标注来源类型（结构化知识 / 医学文献，含文件名与页码）
 - **可靠性分级**：`high / partial / low`，配合风险提示，明确"不能替代医生诊断"
 - **四种模式**：`hybrid`（默认）、`rag`、`nl2cypher`、`agent`（ReAct 工具调用）
+- **短期记忆**：按 `session_id` 记住最近 5 轮，支持「那它有什么症状 / 这个药怎么吃」这类追问；进程内、带 TTL，不落库
 - **LangGraph 编排**：默认链路是显式 `StateGraph`（classify → route → collect → generate → guard → retry，条件边换路）；`agent` 模式用预置 ReAct 图
 - **自带前端**：单文件对话界面，深浅色主题切换，响应式布局，无需构建
-- **可测试**：211 个离线用例（不连 Neo4j / Milvus / LLM），分层边界由 AST 测试固化
+- **可测试**：223 个离线用例（不连 Neo4j / Milvus / LLM），分层边界由 AST 测试固化
 
 ## 问答效果
 
@@ -74,6 +75,15 @@
 | `hybrid`（默认） | 自定义 LangGraph `StateGraph`：`classify → route → collect_* → generate → guard → retry`，`route` / `guard` 之后是条件边，状态 `HybridState` 显式声明（`xinglin/application/graph_flow.py`） |
 | `agent` | LangGraph 预置 `create_react_agent`，编译为 `CompiledStateGraph`（节点 `agent` / `tools`，ReAct 循环） |
 | `rag` / `nl2cypher` | 单路直线流程，直接调用对应 Agent |
+
+### 短期记忆（多轮追问）
+
+- 前端每次请求带 `session_id`（`sessionStorage`，同一标签页内有效）；
+- 后端 `xinglin/application/memory.py` 按会话保存最近 **5 轮**（问题 / 答案 / 实体），
+  TTL 30 分钟、最多 500 个会话（LRU）；进程内实现，重启即清空；
+- 意图分类：规则通道用「追问识别 + 上一轮实体」做指代消解，LLM 通道把最近 3 轮拼进提示词；
+- 生成：判定为追问时把上一轮问题一并带给模型，避免它不知道「它」指什么；
+- 不传 `session_id` 则退化为无状态问答，行为与之前完全一致。
 
 ## 快速开始
 
@@ -179,8 +189,10 @@ run_web.bat / run_cli.bat
 ```bash
 curl -X POST http://127.0.0.1:8000/v1/chat \
   -H "Content-Type: application/json" \
-  -d '{"question":"感冒有什么症状？"}'
+  -d '{"question":"感冒有什么症状？","session_id":"demo-1"}'
 ```
+
+`session_id` 可选：传了就有短期记忆（同一会话的追问可省略主语），不传则每次独立问答。
 
 响应字段：
 
@@ -217,7 +229,7 @@ curl -X POST http://127.0.0.1:8000/v1/chat \
 **单元测试**（全离线，CI 必跑）：
 
 ```bash
-python -m pytest tests/ -q      # 211 passed
+python -m pytest tests/ -q      # 223 passed
 ```
 
 覆盖分层边界（AST 静态检查）、端口契约、业务规则、事实护栏、意图分类与路由、
@@ -248,7 +260,7 @@ xinglin_plus/
 │   ├── domain/              rag / graph / guardrail / rules / services
 │   ├── infrastructure/      Neo4j / Milvus / LLM / Redis 适配器
 │   └── fallback/            零 LLM 规则兜底链
-├── tests/                   211 个离线用例
+├── tests/                   223 个离线用例
 ├── evals/                   评测集与脚本
 ├── data/                    medical.json + 20 篇 PDF
 ├── dict/                    8 类医学词典

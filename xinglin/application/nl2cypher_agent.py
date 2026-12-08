@@ -70,7 +70,7 @@ class NL2CypherAgent:
 
     # -- 主入口 -------------------------------------------------------------
     @guarded                        # 12.7：非法查询在入口就被拦住
-    def chat_main(self, question: str) -> Answer:
+    def chat_main(self, question: str, session_id: str | None = None) -> Answer:
         facts = self.collect_facts(question)
         answer = self._generation.generate(question, Mode.KG, facts, [])
         return finalize_answer(question, answer, facts, [])

@@ -11,6 +11,7 @@
 import logging
 
 from xinglin.application.graph_flow import MAX_RETRY, HybridFlow
+from xinglin.application.memory import SessionMemory, session_memory
 from xinglin.application.nl2cypher_agent import NL2CypherAgent
 from xinglin.application.rag_agent import RAGAgent
 from xinglin.application.runtime import (
@@ -30,11 +31,15 @@ class HybridAgent:
     """默认问答 Agent：双路召回 + 自动选路 + 换路重试（由 LangGraph 图编排）。"""
 
     def __init__(self, intent=None, nl2cypher_agent=None, rag_agent=None,
-                 generation=None, enable_guardrail: bool = True, guardrail=None):
+                 generation=None, enable_guardrail: bool = True, guardrail=None,
+                 memory: SessionMemory | None = None):
         self._intent = intent or get_intent_service()
         self._nl2 = nl2cypher_agent or NL2CypherAgent()
         self._rag = rag_agent or RAGAgent()
         self._generation = generation or get_generation_service()
+        # 短期记忆：按 session_id 保存最近几轮（进程内，可注入替身）
+        # 注意用 is None 判断：SessionMemory 实现了 __len__，空实例会被判为假值
+        self._memory = memory if memory is not None else session_memory
         # 事实护栏（文档 §9）：独立的一次 LLM 核查；`enable_guardrail` 可整体关闭
         self._enable_guardrail = enable_guardrail and GUARDRAIL_ENABLED
         self._guardrail = guardrail or (get_fact_guardrail()
@@ -53,13 +58,24 @@ class HybridAgent:
 
     # -- 主入口 -------------------------------------------------------------
     @guarded                        # 12.7：非法查询在这里就被拦住，不进检索
-    def chat_main(self, question: str) -> Answer:
+    def chat_main(self, question: str, session_id: str | None = None) -> Answer:
+        """单次问答。传入 ``session_id`` 时启用短期记忆（追问可沿用上一轮实体）。"""
+        history = self._memory.get(session_id)
         state = self._graph.invoke({
             "question": question,
+            "history": history,
             "tried": [],
             "attempts": 0,
         })
-        return state["answer"]
+        answer: Answer = state["answer"]
+        if session_id:
+            intent = state.get("intent")
+            self._memory.append(
+                session_id, question, answer.answer,
+                entity=getattr(intent, "entity", None),
+                entity_type=getattr(intent, "entity_type", None),
+            )
+        return answer
 
     # -- 兼容/调试接口 -------------------------------------------------------
     @property
