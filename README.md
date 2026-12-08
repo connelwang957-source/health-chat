@@ -111,7 +111,7 @@
 ### 2. 安装依赖
 
 ```bash
-git clone <your-repo-url> xinglin_plus
+git clone https://github.com/connelwang957-source/health-chat.git xinglin_plus
 cd xinglin_plus
 
 python -m venv .venv
