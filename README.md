@@ -123,6 +123,10 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+> 可选：`sentence-transformers` 会带默认 CUDA 版 torch（体积大）。只用 CPU 时先装
+> `pip install torch --index-url https://download.pytorch.org/whl/cpu` 再装 requirements，
+> 体积可小很多。
+
 ### 3. 启动依赖服务
 
 ```bash
@@ -132,7 +136,8 @@ docker compose -f deploy/docker-compose.yml up -d
 默认端口：Neo4j `7687/7474`、Milvus `19530`、Redis `6379`。
 端口冲突时可用环境变量覆盖（见 `deploy/docker-compose.yml` 顶部注释）。
 
-> 没有 Docker：可只跑 `rag` 之外的降级模式，或把 `MILVUS_LOCAL_PATH` 指向本地文件使用嵌入式 Milvus Lite。
+> 没有 Docker：可自备 Neo4j 实例，并用 `MILVUS_LOCAL_PATH` 指向本地文件改走嵌入式 Milvus Lite
+> （见 `.env.example` 注释），其余用法不变。
 
 ### 4. 配置环境变量
 
@@ -163,6 +168,10 @@ python scripts/bootstrap.py
 脚本会：等待服务就绪 → 建知识图谱 → 重建文献向量库 → 导出 BM25 语料。
 首次运行会下载嵌入模型（约 470MB）并切分 PDF，耗时数分钟。
 已有数据会自动跳过，`--force` 可强制重建，`--limit 300` 可快速试跑。
+
+> ⚠ 首次运行前确认 `.env` 里 `HF_HUB_OFFLINE=false`（模板默认就是 false），否则没有缓存时
+> 模型下载会被离线开关拦住；下载完成后可改回 `true` 完全离线。国内网络如访问 HuggingFace
+> 慢，可取消注释 `HF_ENDPOINT=https://hf-mirror.com`。
 
 ### 6. 启动
 
@@ -235,6 +244,7 @@ curl -X POST http://127.0.0.1:8000/v1/chat \
 | `RETRIEVAL_TOP_K` | `8` | 文献召回条数 |
 | `SEARCH_SCORE_THRESHOLD` | `0.65` | 稠密路相似度阈值 |
 | `GUARDRAIL_ENABLED` | `true` | 事实护栏开关（关掉省一次模型调用） |
+| `HF_HUB_OFFLINE` | `false` | 首次下载嵌入模型前必须为 false；缓存后可改 true |
 | `REDIS_URL` | `redis://localhost:6379/0` | 可选缓存，`--cache` 时启用 |
 
 ## 测试与评测

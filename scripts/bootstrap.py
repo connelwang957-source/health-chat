@@ -141,7 +141,13 @@ def main(argv=None) -> int:
             print(f"  [SKIP] 集合 {MILVUS_CONFIG['collection']} 已有 {rows} 条，跳过"
                   "（--force 可强制重建）")
         else:
+            from xinglin.config import HF_HUB_OFFLINE
+
             print("  提示：首次运行会下载嵌入模型（约 470MB），并重新切分 data/pdfs 下的 PDF")
+            if HF_HUB_OFFLINE:
+                print("  [警告] 当前 HF_HUB_OFFLINE=true：本机若没有缓存模型，向量化会失败。")
+                print("         首次运行请在 .env 里设 HF_HUB_OFFLINE=false，"
+                      "或先手动下载模型。")
             if run_module("xinglin.domain.rag.vectorstore", ["--rebuild"]) != 0:
                 print("  [FAIL] 建向量库失败")
                 return 1
